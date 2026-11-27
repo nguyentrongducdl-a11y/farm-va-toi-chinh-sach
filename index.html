@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chính sách quyền riêng tư · Farm và Tôi</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px 48px;line-height:1.65;color:#1F2A1F;background:#fff}
+  h1{color:#2F7D32;font-size:26px;margin-bottom:4px}
+  h2{font-size:19px;margin-top:28px;color:#1B5E20}
+  .nho{color:#5F6B5F;font-size:14px}
+  a{color:#1E6FD9}
+  li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>Chính sách quyền riêng tư</h1>
+<p class="nho">Ứng dụng Farm và Tôi (mã ứng dụng vn.smartfarmpro.app) · Cập nhật ngày 26/11/2026</p>
+
+<p>Farm và Tôi là ứng dụng giúp nhà vườn ghi nhật ký phun thuốc, tưới phân, thu chi, hỏi trợ lý AI về cây trồng, và giúp đại lý vật tư nông nghiệp nhận đơn hàng. Trang này nói rõ ứng dụng thu thập dữ liệu gì, dùng để làm gì và bạn có thể xóa dữ liệu như thế nào.</p>
+
+<h2>1. Dữ liệu chỉ nằm trên điện thoại của bạn</h2>
+<p>Nhật ký phun thuốc, tưới phân, đo EC/pH, kho vật tư, thu chi, lô vườn, ảnh vườn và ảnh bìa lô được lưu <b>trên điện thoại</b>. Bạn dùng các phần này mà không cần đăng nhập. Chúng chỉ được gửi lên máy chủ khi bạn đăng nhập và bật <b>sao lưu</b>.</p>
+
+<h2>2. Dữ liệu gửi lên máy chủ</h2>
+<ul>
+  <li><b>Tài khoản Google</b> (khi bạn chọn đăng nhập): họ tên, email, ảnh đại diện. Dùng để nhận diện bạn khi sao lưu, đặt hàng hoặc làm đại lý. Ứng dụng không biết và không lưu mật khẩu của bạn.</li>
+  <li><b>Bản sao lưu</b> (khi bạn bật): bản sao dữ liệu ở mục 1 cùng ảnh bìa lô, để khôi phục khi đổi điện thoại. Ứng dụng giữ 3 bản gần nhất.</li>
+  <li><b>Câu hỏi gửi trợ lý AI</b>: nội dung câu hỏi, ảnh bạn đính kèm và thông tin của lô (loại cây, ngày tuổi, nhật ký gần đây) được gửi qua máy chủ của ứng dụng tới dịch vụ Google Gemini để soạn câu trả lời. Khi chưa đăng nhập, ứng dụng tạo một mã ẩn danh chỉ để giới hạn số lượt hỏi mỗi ngày.</li>
+  <li><b>Đặt hàng</b>: danh sách hàng cần mua, tên, số điện thoại, địa chỉ giao và vị trí của bạn được gửi tới các đại lý trong vòng 20 km. Số điện thoại và địa chỉ chỉ hiện cho đại lý đã nhận đơn của bạn.</li>
+  <li><b>Đại lý</b>: tên cửa hàng, số điện thoại, địa chỉ, vị trí, hàng hóa, giá bán, ảnh gian hàng, giấy phép kinh doanh, danh sách khách và sổ nợ. Giá vốn của đại lý không hiện cho nhà vườn.</li>
+  <li><b>Vị trí</b>: chỉ lấy khi bạn tìm hàng hoặc đặt hàng quanh đây, hoặc khi đại lý đăng ký cửa hàng. Ứng dụng không theo dõi vị trí ngầm.</li>
+  <li><b>Mã nhận thông báo</b>: để báo đơn hàng mới hoặc đơn đã được nhận, kể cả khi đã tắt ứng dụng.</li>
+</ul>
+
+<h2>3. Ai xử lý dữ liệu</h2>
+<ul>
+  <li><b>Supabase</b>: máy chủ lưu tài khoản, bản sao lưu, đơn hàng, gian hàng (đặt tại Tokyo, Nhật Bản).</li>
+  <li><b>Google</b>: đăng nhập Google, trợ lý AI Gemini, gửi thông báo (Firebase Cloud Messaging).</li>
+</ul>
+<p>Ứng dụng <b>không bán</b> dữ liệu của bạn, <b>không có quảng cáo</b>, không dùng dữ liệu để quảng cáo. Dữ liệu truyền đi đều được mã hóa (HTTPS).</p>
+
+<h2>4. Quyền của ứng dụng trên điện thoại</h2>
+<ul>
+  <li><b>Máy ảnh, ảnh</b>: chụp ảnh vườn, ảnh bìa lô, ảnh hỏi bệnh cây, chụp sổ bán hàng.</li>
+  <li><b>Vị trí</b>: tìm đại lý và đặt hàng quanh đây.</li>
+  <li><b>Thông báo</b>: nhắc việc chăm sóc vườn, báo đơn hàng.</li>
+  <li><b>Micro</b> (nếu bạn bấm nút nói): đọc thay gõ chữ, dùng bộ nhận giọng nói của điện thoại.</li>
+</ul>
+
+<h2>5. Xóa tài khoản và dữ liệu</h2>
+<p>Bạn có thể xóa tài khoản bất cứ lúc nào ngay trong ứng dụng: <b>Tài khoản → Xóa tài khoản</b> (cuối trang). Xem chi tiết và cách xin xóa khi không mở được ứng dụng tại <a href="xoa-tai-khoan.html">trang xóa tài khoản</a>.</p>
+
+<h2>6. Trẻ em</h2>
+<p>Ứng dụng dành cho người làm nông nghiệp trưởng thành, không nhắm tới trẻ em dưới 13 tuổi.</p>
+
+<h2>7. Liên hệ</h2>
+<p>Mọi câu hỏi về quyền riêng tư, gửi email tới: <a href="mailto:nguyentrongduc.dl@gmail.com">nguyentrongduc.dl@gmail.com</a></p>
+<p class="nho">Khi chính sách thay đổi, ngày cập nhật ở đầu trang sẽ đổi theo.</p>
+</body>
+</html>
