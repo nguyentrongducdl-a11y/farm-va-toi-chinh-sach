@@ -167,8 +167,8 @@ function partialHits(said){
   const q=norm(said).split(' ').filter(w=>w&&!COMMON.has(w));
   if(!q.length)return [];
   const sc=targets.map(t=>{const tk=t.key.split(' ');
-    const m=q.filter(w=>tk.some(x=>x===w||(w.length>3&&x.length>3&&lev(x,w)<=1)));
-    return {t,n:m.length};}).filter(o=>o.n>0);
+    let n=0;for(const w of q){if(tk.includes(w))n+=2;else if(w.length>3&&tk.some(x=>x.length>3&&lev(x,w)<=1))n+=1;}
+    return {t,n};}).filter(o=>o.n>0);
   sc.sort((a,b)=>b.n-a.n);
   return sc.map(o=>o.t);
 }
