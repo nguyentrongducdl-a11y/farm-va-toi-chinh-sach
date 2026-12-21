@@ -40,15 +40,15 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
   <button id="start">▶ Bắt đầu quét</button>
   <button id="stop" class="sec">■ Dừng</button>
 </div>
-<div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="hoặc gõ tên…" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
+<div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="gõ tên, hoặc tờ 101 thửa 518…" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
 <div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
 <div id="hit">Chưa thấy tên nào</div>
 <div id="seen"></div>
 <div id="log"></div>
 <details id="rawbox"><summary>Xem toàn bộ chữ camera đọc được</summary><pre id="raw" style="white-space:pre-wrap;font-size:13px;color:#ccc"></pre></details>
 <details open>
-  <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tên</summary>
-  <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tên"></textarea>
+  <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tờ cũ | Thửa cũ | Tên (cột cũ có thể bỏ)</summary>
+  <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tờ cũ|Thửa cũ|Tên"></textarea>
 </details>
 <div id="flash"><div id="ftitle">✅ CÓ TÊN TRONG DANH SÁCH</div><div id="fmsg"></div><button id="ok">OK</button><div id="fnote" style="font-size:14px">Đã tạm dừng quét – bấm OK để quét tiếp</div></div>
 
@@ -70,9 +70,11 @@ function lev(a,b){
   return p[n];
 }
 
-let targets=[];
+let targets=[],ROWS=[];
+const num=x=>{const m=String(x||'').match(/\d+/);return m?String(+m[0]):'';};
+const rowDesc=r=>`STT ${r.stt} – tờ ${r.to} thửa ${r.thua}`+(r.toc?` (cũ: tờ ${r.toc} thửa ${r.thuac})`:'');
 function loadList(){
-  const map=new Map();
+  const map=new Map();ROWS=[];
   try{const saved=localStorage.getItem('dsTen');if(saved&&!loadList.done)$('list').value=saved;}catch(e){}
   loadList.done=true;
   for(const line of $('list').value.split('\n')){
@@ -81,7 +83,7 @@ function loadList(){
     const key=norm(name);if(!key)continue;
     if(!map.has(key))map.set(key,{key,flat:key.replace(/ /g,''),n:key.split(' ').length,names:new Set(),rows:[]});
     const t=map.get(key);t.names.add(name);
-    if(parts.length>=4)t.rows.push(`STT ${parts[0]} – tờ ${parts[1]} thửa ${parts[2]}`);
+    if(parts.length>=4){const r={stt:parts[0],to:num(parts[1]),thua:num(parts[2]),toc:parts.length>=6?num(parts[3]):'',thuac:parts.length>=6?num(parts[4]):'',name};ROWS.push(r);t.rows.push(rowDesc(r));}
   }
   targets=[...map.values()];
 }
@@ -165,10 +167,13 @@ async function loop(){
     if(!running)break;
     if(paused)continue;
     const ns=showSeen(text);
+    const tt=parseToThua(text);
+    if(tt.to||tt.thua)$('seen').insertAdjacentHTML('beforeend','<div>📄 Đọc được: '+(tt.to?'tờ <b>'+esc(tt.to)+'</b> ':'')+(tt.thua?'thửa <b>'+esc(tt.thua)+'</b>':'')+'</div>');
     const now=Date.now();
-    const hits=findHits(text).filter(t=>!lastAlert[t.key]||now-lastAlert[t.key]>4000);
+    const rh=(tt.to&&tt.thua)?rowHits(tt.to,tt.thua).map(asT):[];
+    const hits=[...findHits(text),...rh].filter(t=>!lastAlert[t.key]||now-lastAlert[t.key]>4000);
     if(hits.length){hits.forEach(t=>lastAlert[t.key]=now);okKeys=hits.map(t=>t.key);alertHit(hits);if(ns.length)$('fmsg').insertAdjacentHTML('afterbegin','<small>Camera đọc được: '+esc(ns.join(', '))+'</small>');}
-    else if(!findHits(text).length){hitEl.className='';hitEl.textContent=ns.length?'❌ Không có trong danh sách – lướt tiếp':'Chưa thấy tên – lướt tiếp';}
+    else if(!findHits(text).length&&!rh.length){hitEl.className='';hitEl.textContent=ns.length?'❌ Không có trong danh sách – lướt tiếp':'Chưa thấy tên – lướt tiếp';}
     statusEl.textContent=`Đang quét… mỗi lượt ${((performance.now()-t0)/1000).toFixed(1)}s · đọc được ${norm(text).split(' ').filter(Boolean).length} chữ`;
   }
 }
@@ -188,6 +193,30 @@ $('start').onclick=async()=>{
   }
   running=true;loop();
 };
+function parseToThua(text){
+  const n=norm(text);let to='',thua='';
+  let m=n.match(/\bthua(?: dat)?(?: so)? (\d{1,4})\b/);if(m)thua=num(m[1]);
+  m=n.match(/\bto(?: ban do)?(?: so)? (\d{1,4})\b/);if(m)to=num(m[1]);
+  return {to,thua};
+}
+function rowHits(to,thua){
+  return ROWS.filter(r=>{
+    if(to&&thua)return (r.to===to&&r.thua===thua)||(r.toc===to&&r.thuac===thua);
+    if(thua)return r.thua===thua||r.thuac===thua;
+    if(to)return r.to===to||r.toc===to;
+    return false;});
+}
+const asT=r=>({key:'row'+r.stt,names:new Set([r.name]),rows:[rowDesc(r)]});
+function numberSearch(said){
+  let {to,thua}=parseToThua(said);
+  if(!to&&!thua){
+    const ns=(norm(said).match(/\d+/g)||[]).map(num);
+    if(!ns.length)return null;
+    if(ns.length>=2){to=ns[0];thua=ns[1];}
+    else{const h=rowHits('',ns[0]);if(h.length)return {hits:h,label:'thửa '+ns[0]};return {hits:rowHits(ns[0],''),label:'tờ '+ns[0]};}
+  }
+  return {hits:rowHits(to,thua),label:(to?'tờ '+to+' ':'')+(thua?'thửa '+thua:'')};
+}
 const COMMON=new Set(['van','thi']);
 function partialHits(said){
   const q=norm(said).split(' ').filter(w=>w&&!COMMON.has(w));
@@ -200,6 +229,12 @@ function partialHits(said){
 }
 function searchText(said){
   if(!norm(said))return;
+  const nsr=numberSearch(said);
+  if(nsr){
+    if(nsr.hits.length){okKeys=[];alertHit(nsr.hits.map(asT));$('ftitle').textContent='✅ CÓ '+nsr.label.toUpperCase()+' TRONG DANH SÁCH';$('fmsg').insertAdjacentHTML('afterbegin','<small>Đã nghe/tìm: “'+esc(said)+'”</small>');}
+    else{try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}$('ftitle').textContent='❌ KHÔNG CÓ '+nsr.label.toUpperCase();$('fmsg').innerHTML='Đã nghe/tìm: “'+esc(said)+'”';flash.classList.add('no','on');paused=true;}
+    return;
+  }
   let hits=findHits(said),title='✅ CÓ TÊN TRONG DANH SÁCH';
   if(!hits.length){hits=partialHits(said);title='⚠️ CÓ TÊN TRÙNG HỌ / TÊN ĐỆM / TÊN';}
   if(hits.length){okKeys=[];alertHit(hits);$('ftitle').textContent=title;$('fmsg').insertAdjacentHTML('afterbegin','<small>Đã nghe/tìm: “'+esc(said)+'”</small>');}
@@ -219,7 +254,7 @@ $('mic').onclick=()=>{
   const r=new SR();r.lang='vi-VN';r.interimResults=false;r.maxAlternatives=3;
   $('mic').classList.add('rec');$('mic').textContent='🎙 Đang nghe… nói tên';
   r.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript);$('q').value=alts[0];
-    const best=alts.find(a=>findHits(a).length)||alts.find(a=>partialHits(a).length)||alts[0];searchText(best);};
+    const best=alts.find(a=>/\d/.test(a))||alts.find(a=>findHits(a).length)||alts.find(a=>partialHits(a).length)||alts[0];searchText(best);};
   r.onerror=e=>{statusEl.textContent='Không nghe được ('+e.error+'). Thử lại, nói rõ họ tên.';};
   r.onend=()=>{$('mic').classList.remove('rec');$('mic').textContent='🎤 Tìm bằng giọng nói';};
   try{r.start();}catch(e){statusEl.textContent='Không bật được micro: '+e.message;}
