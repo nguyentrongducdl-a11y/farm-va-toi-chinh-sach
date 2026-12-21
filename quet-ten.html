@@ -40,7 +40,7 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
   <button id="start">▶ Bắt đầu quét</button>
   <button id="stop" class="sec">■ Dừng</button>
 </div>
-<div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="gõ tên, hoặc tờ 101 thửa 518…" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
+<div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="tên, hoặc 101 518, hoặc nhiều tờ: 101,112" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
 <div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
 <div id="hit">Chưa thấy tên nào</div>
 <div id="seen"></div>
@@ -207,15 +207,30 @@ function rowHits(to,thua){
     return false;});
 }
 const asT=r=>({key:'row'+r.stt,names:new Set([r.name]),rows:[rowDesc(r)]});
+function rowHitsMulti(T,H){
+  return ROWS.filter(r=>{
+    if(T.length&&H.length)return (T.includes(r.to)&&H.includes(r.thua))||(T.includes(r.toc)&&H.includes(r.thuac));
+    if(H.length)return H.includes(r.thua)||H.includes(r.thuac);
+    if(T.length)return T.includes(r.to)||T.includes(r.toc);
+    return false;});
+}
+const nums=x=>[...new Set((String(x).match(/\d+/g)||[]).map(num))];
 function numberSearch(said){
-  let {to,thua}=parseToThua(said);
-  if(!to&&!thua){
-    const ns=(norm(said).match(/\d+/g)||[]).map(num);
-    if(!ns.length)return null;
-    if(ns.length>=2){to=ns[0];thua=ns[1];}
-    else{const h=rowHits('',ns[0]);if(h.length)return {hits:h,label:'thửa '+ns[0]};return {hits:rowHits(ns[0],''),label:'tờ '+ns[0]};}
+  // bỏ dấu để dễ bắt chữ "tờ", "thửa"; giữ dấu phẩy, gạch ngang
+  const raw=said.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/[–—]/g,'-').replace(/\bphay\b/g,',').replace(/\bva\b/g,',');
+  if(!/\d/.test(raw))return null;
+  const SEP='[\\d\\s,;\\-+/.]+';
+  const mt=raw.match(new RegExp('\\bto(?:\\s*ban\\s*do)?(?:\\s*so)?\\s*:?\\s*('+SEP+')'));
+  const mh=raw.match(new RegExp('\\bthua(?:\\s*dat)?(?:\\s*so)?\\s*:?\\s*('+SEP+')'));
+  let T=mt?nums(mt[1]):[],H=mh?nums(mh[1]):[];
+  if(!T.length&&!H.length){
+    const ns=nums(raw);
+    if(/[,;\-+/]/.test(raw))T=ns;                 // 101,112 hoặc 101-112 → nhiều tờ
+    else if(ns.length>=2){T=[ns[0]];H=[ns[1]];}   // 101 518 → tờ 101 thửa 518
+    else{const hh=rowHitsMulti([],ns);if(hh.length)return {hits:hh,label:'thửa '+ns[0]};T=ns;}
   }
-  return {hits:rowHits(to,thua),label:(to?'tờ '+to+' ':'')+(thua?'thửa '+thua:'')};
+  const label=(T.length?'tờ '+T.join(', ')+' ':'')+(H.length?'thửa '+H.join(', '):'');
+  return {hits:rowHitsMulti(T,H),label:label.trim()};
 }
 const COMMON=new Set(['van','thi']);
 function partialHits(said){
