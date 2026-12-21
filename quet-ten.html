@@ -24,6 +24,14 @@ button.sec{background:#333}
 #vbar input{flex:1 1 140px;font-size:16px;padding:12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff}
 #nbar{padding:0 10px 10px;display:flex;gap:8px;flex-wrap:wrap}
 #nbar input{flex:1 1 120px;font-size:16px;padding:12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff}
+#res{margin:0 10px 10px;border-radius:10px;padding:0 14px}
+#res:empty{display:none}
+#res.ok{background:#0a5;padding:12px 14px}
+#res.no{background:#b3261e;padding:12px 14px}
+#res .rt{font-size:20px;font-weight:700}
+#res small{display:block;opacity:.85;margin-bottom:6px}
+#res .ri{border-top:1px solid #fff4;padding:6px 0;font-size:16px}
+#res .ri div{font-size:14px;opacity:.9}
 #mic{background:#2563eb}#mic.rec{background:#c62828}
 #flash.no{background:#c62828}
 #status{padding:0 12px;color:#aaa;font-size:14px}
@@ -44,6 +52,7 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
 </div>
 <div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="tên, hoặc 101 518, hoặc nhiều tờ: 101,112" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
 <div id="nbar"><input id="qto" inputmode="decimal" autocomplete="off" placeholder="Tờ: 101 hoặc 101,112"><input id="qthua" inputmode="decimal" autocomplete="off" placeholder="Thửa: 518 hoặc 518,527"><button id="nbtn" class="sec">Tìm tờ/thửa</button></div>
+<div id="res"></div>
 <div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
 <div id="hit">Chưa thấy tên nào</div>
 <div id="seen"></div>
@@ -245,26 +254,27 @@ function partialHits(said){
   sc.sort((a,b)=>b.n-a.n);
   return sc.map(o=>o.t);
 }
+function showInline(found,title,hits,said){
+  const r=$('res');r.className=found?'ok':'no';
+  r.innerHTML='<div class="rt">'+esc(title)+'</div><small>Đã tìm: “'+esc(said)+'”</small>'+
+    hits.map(t=>'<div class="ri"><b>'+esc([...t.names].join(' / '))+'</b>'+(t.rows.length?'<div>'+t.rows.map(esc).join('<br>')+'</div>':'')+'</div>').join('');
+  if(found){try{navigator.vibrate&&navigator.vibrate([200,80,200]);}catch(e){}beep();}
+  else{try{navigator.vibrate&&navigator.vibrate(120);}catch(e){}}
+  r.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
 function searchText(said){
   if(!norm(said))return;
   const nsr=numberSearch(said);
-  if(nsr){
-    showNum(nsr,said);
-    return;
-  }
-  let hits=findHits(said),title='✅ CÓ TÊN TRONG DANH SÁCH';
-  if(!hits.length){hits=partialHits(said);title='⚠️ CÓ TÊN TRÙNG HỌ / TÊN ĐỆM / TÊN';}
-  if(hits.length){okKeys=[];alertHit(hits);$('ftitle').textContent=title;$('fmsg').insertAdjacentHTML('afterbegin','<small>Đã nghe/tìm: “'+esc(said)+'”</small>');}
-  else{
-    try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}
-    $('ftitle').textContent='❌ KHÔNG CÓ TRONG DANH SÁCH';
-    $('fmsg').innerHTML='Đã nghe/tìm: “'+esc(said)+'”';
-    flash.classList.add('no','on');paused=true;
-  }
+  if(nsr){showNum(nsr,said);return;}
+  let hits=findHits(said),title='✅ Có tên trong danh sách';
+  if(!hits.length){hits=partialHits(said);title='⚠️ Có tên trùng họ / tên đệm / tên';}
+  if(hits.length)showInline(true,title+' ('+hits.length+')',hits,said);
+  else showInline(false,'❌ Không có trong danh sách',[],said);
 }
 function showNum(nsr,said){
-  if(nsr.hits.length){okKeys=[];alertHit(nsr.hits.map(asT));$('ftitle').textContent='✅ CÓ '+nsr.label.toUpperCase()+' TRONG DANH SÁCH ('+nsr.hits.length+' dòng)';$('fmsg').insertAdjacentHTML('afterbegin','<small>Đã tìm: “'+esc(said)+'”</small>');}
-  else{try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}$('ftitle').textContent='❌ KHÔNG CÓ '+nsr.label.toUpperCase();$('fmsg').innerHTML='Đã tìm: “'+esc(said)+'”';flash.classList.add('no','on');paused=true;}
+  const L=nsr.label.charAt(0).toUpperCase()+nsr.label.slice(1);
+  if(nsr.hits.length)showInline(true,'✅ Có '+nsr.label+' trong danh sách ('+nsr.hits.length+' dòng)',nsr.hits.map(asT),said);
+  else showInline(false,'❌ Không có '+nsr.label,[],said);
 }
 function searchToThua(){
   const T=nums($('qto').value),H=nums($('qthua').value);
