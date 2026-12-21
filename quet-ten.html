@@ -20,6 +20,10 @@ video{width:100%;display:block;height:55vh;object-fit:cover}
 #bar{padding:10px;display:flex;gap:8px;flex-wrap:wrap}
 button{font-size:18px;padding:12px 18px;border-radius:10px;border:0;background:#1a7f4b;color:#fff}
 button.sec{background:#333}
+#vbar{padding:0 10px 10px;display:flex;gap:8px;flex-wrap:wrap}
+#vbar input{flex:1 1 140px;font-size:16px;padding:12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff}
+#mic{background:#2563eb}#mic.rec{background:#c62828}
+#flash.no{background:#c62828}
 #status{padding:0 12px;color:#aaa;font-size:14px}
 #hit{margin:10px;padding:14px;border-radius:10px;background:#222;font-size:20px;min-height:2.5em}
 #hit.ok{background:#0a5;font-weight:700}
@@ -34,6 +38,7 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
   <button id="start">▶ Bắt đầu quét</button>
   <button id="stop" class="sec">■ Dừng</button>
 </div>
+<div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="hoặc gõ tên…" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
 <div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
 <div id="hit">Chưa thấy tên nào</div>
 <div id="log"></div>
@@ -41,7 +46,7 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
   <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tên</summary>
   <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tên"></textarea>
 </details>
-<div id="flash"><div>✅ CÓ TÊN TRONG DANH SÁCH</div><div id="fmsg"></div><button id="ok">OK</button><div style="font-size:14px">Đã tạm dừng quét – bấm OK để quét tiếp</div></div>
+<div id="flash"><div id="ftitle">✅ CÓ TÊN TRONG DANH SÁCH</div><div id="fmsg"></div><button id="ok">OK</button><div id="fnote" style="font-size:14px">Đã tạm dừng quét – bấm OK để quét tiếp</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
@@ -103,6 +108,7 @@ function alertHit(hits){
   try{navigator.vibrate&&navigator.vibrate([300,120,300]);}catch(e){}
   beep();
   $('fmsg').innerHTML=hits.map(t=>esc([...t.names].join(' / '))+(t.rows.length?'<small>'+esc(t.rows.join('; '))+'</small>':'')).join('<hr>');
+  $('ftitle').textContent='✅ CÓ TÊN TRONG DANH SÁCH';flash.classList.remove('no');
   paused=true;flash.classList.add('on');
   hitEl.className='ok';
   hitEl.innerHTML='✅ CÓ: '+hits.map(t=>esc([...t.names].join(' / '))+(t.rows.length?'<div style="font-size:14px;font-weight:400">'+esc(t.rows.join('; '))+'</div>':'')).join('<hr>');
@@ -156,8 +162,36 @@ $('start').onclick=async()=>{
   }
   running=true;loop();
 };
+function searchText(said){
+  const q=norm(said).split(' ').filter(Boolean);if(!q.length)return;
+  let hits=findHits(said);
+  if(!hits.length){ // tìm một phần: mọi chữ nói ra đều có trong tên
+    hits=targets.filter(t=>{const tk=t.key.split(' ');return q.every(w=>tk.some(x=>x===w||(w.length>3&&lev(x,w)<=1)));});
+  }
+  if(hits.length){okKeys=[];alertHit(hits);}
+  else{
+    try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}
+    $('ftitle').textContent='❌ KHÔNG CÓ TRONG DANH SÁCH';
+    $('fmsg').innerHTML='Đã nghe/tìm: “'+esc(said)+'”';
+    flash.classList.add('no','on');paused=true;
+  }
+}
+$('qbtn').onclick=()=>searchText($('q').value);
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('q').blur();searchText($('q').value);}});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$('mic').onclick=()=>{
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch(e){}
+  if(!SR){statusEl.textContent='Trình duyệt này không hỗ trợ nhận giọng nói. Hãy bấm vào ô “gõ tên” rồi dùng nút micro trên bàn phím.';$('q').focus();return;}
+  const r=new SR();r.lang='vi-VN';r.interimResults=false;r.maxAlternatives=3;
+  $('mic').classList.add('rec');$('mic').textContent='🎙 Đang nghe… nói tên';
+  r.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript);$('q').value=alts[0];
+    const best=alts.find(a=>findHits(a).length)||alts[0];searchText(best);};
+  r.onerror=e=>{statusEl.textContent='Không nghe được ('+e.error+'). Thử lại, nói rõ họ tên.';};
+  r.onend=()=>{$('mic').classList.remove('rec');$('mic').textContent='🎤 Tìm bằng giọng nói';};
+  try{r.start();}catch(e){statusEl.textContent='Không bật được micro: '+e.message;}
+};
 $('ok').onclick=()=>{
-  flash.classList.remove('on');paused=false;
+  flash.classList.remove('on','no');paused=false;
   const now=Date.now();okKeys.forEach(k=>lastAlert[k]=now);
   hitEl.className='';hitEl.textContent='Đang quét tiếp…';
 };
