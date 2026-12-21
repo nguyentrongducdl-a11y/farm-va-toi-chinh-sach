@@ -14,7 +14,7 @@ video{width:100%;display:block;height:55vh;object-fit:cover}
 #box{position:absolute;left:4%;right:4%;top:15%;bottom:15%;border:3px dashed #fff9;border-radius:10px;pointer-events:none}
 #flash{position:fixed;inset:0;background:#0b5;display:none;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding:20px;text-align:center;z-index:9}
 #flash.on{display:flex}
-#fmsg{font-size:26px;font-weight:700}
+#fmsg{font-size:24px;font-weight:700;max-height:55vh;overflow:auto;width:100%}
 #fmsg small{display:block;font-size:16px;font-weight:400;margin-top:6px}
 #ok{font-size:28px;padding:18px 60px;background:#fff;color:#085;font-weight:700;border-radius:14px}
 #bar{padding:10px;display:flex;gap:8px;flex-wrap:wrap}
@@ -162,13 +162,21 @@ $('start').onclick=async()=>{
   }
   running=true;loop();
 };
+const COMMON=new Set(['van','thi']);
+function partialHits(said){
+  const q=norm(said).split(' ').filter(w=>w&&!COMMON.has(w));
+  if(!q.length)return [];
+  const sc=targets.map(t=>{const tk=t.key.split(' ');
+    const m=q.filter(w=>tk.some(x=>x===w||(w.length>3&&x.length>3&&lev(x,w)<=1)));
+    return {t,n:m.length};}).filter(o=>o.n>0);
+  sc.sort((a,b)=>b.n-a.n);
+  return sc.map(o=>o.t);
+}
 function searchText(said){
-  const q=norm(said).split(' ').filter(Boolean);if(!q.length)return;
-  let hits=findHits(said);
-  if(!hits.length){ // tìm một phần: mọi chữ nói ra đều có trong tên
-    hits=targets.filter(t=>{const tk=t.key.split(' ');return q.every(w=>tk.some(x=>x===w||(w.length>3&&lev(x,w)<=1)));});
-  }
-  if(hits.length){okKeys=[];alertHit(hits);}
+  if(!norm(said))return;
+  let hits=findHits(said),title='✅ CÓ TÊN TRONG DANH SÁCH';
+  if(!hits.length){hits=partialHits(said);title='⚠️ CÓ TÊN TRÙNG HỌ / TÊN ĐỆM / TÊN';}
+  if(hits.length){okKeys=[];alertHit(hits);$('ftitle').textContent=title;$('fmsg').insertAdjacentHTML('afterbegin','<small>Đã nghe/tìm: “'+esc(said)+'”</small>');}
   else{
     try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}
     $('ftitle').textContent='❌ KHÔNG CÓ TRONG DANH SÁCH';
@@ -185,7 +193,7 @@ $('mic').onclick=()=>{
   const r=new SR();r.lang='vi-VN';r.interimResults=false;r.maxAlternatives=3;
   $('mic').classList.add('rec');$('mic').textContent='🎙 Đang nghe… nói tên';
   r.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript);$('q').value=alts[0];
-    const best=alts.find(a=>findHits(a).length)||alts[0];searchText(best);};
+    const best=alts.find(a=>findHits(a).length)||alts.find(a=>partialHits(a).length)||alts[0];searchText(best);};
   r.onerror=e=>{statusEl.textContent='Không nghe được ('+e.error+'). Thử lại, nói rõ họ tên.';};
   r.onend=()=>{$('mic').classList.remove('rec');$('mic').textContent='🎤 Tìm bằng giọng nói';};
   try{r.start();}catch(e){statusEl.textContent='Không bật được micro: '+e.message;}
