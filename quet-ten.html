@@ -285,8 +285,25 @@ function searchToThua(){
 }
 $('nbtn').onclick=searchToThua;
 for(const id of ['qto','qthua'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchToThua();}});
-$('qbtn').onclick=()=>searchText($('q').value);
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('q').blur();searchText($('q').value);}});
+// Gõ tay: so ĐÚNG từng chữ (có dấu thì so có dấu, gõ không dấu thì so không dấu)
+const low=s=>s.normalize('NFC').toLowerCase().replace(/[^\p{L}\d\s]/gu,' ').trim().split(/\s+/).filter(Boolean);
+const hasMark=w=>norm(w)!==w.normalize('NFC').toLowerCase();
+const same=(w,x)=>hasMark(w)?w===x:norm(w)===norm(x);
+function exactSearch(said){
+  if(!norm(said))return;
+  const nsr=numberSearch(said);
+  if(nsr){showNum(nsr,said);return;}
+  const q=low(said);
+  const full=targets.filter(t=>{const tk=low([...t.names][0]);return tk.length===q.length&&q.every((w,i)=>same(w,tk[i]));});
+  if(full.length){showInline(true,'✅ Có đúng tên này trong danh sách',full,said);return;}
+  const qq=q.filter(w=>!COMMON.has(norm(w)));
+  const sc=qq.length?targets.map(t=>{const tk=low([...t.names][0]);return {t,n:qq.filter(w=>tk.some(x=>same(w,x))).length};}).filter(o=>o.n>0):[];
+  sc.sort((a,b)=>b.n-a.n);
+  if(sc.length)showInline(true,'⚠️ Có người trùng họ / tên ('+sc.length+')',sc.map(o=>o.t),said);
+  else showInline(false,'❌ Không có trong danh sách',[],said);
+}
+$('qbtn').onclick=()=>exactSearch($('q').value);
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('q').blur();exactSearch($('q').value);}});
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 $('mic').onclick=()=>{
   try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch(e){}
