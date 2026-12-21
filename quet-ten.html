@@ -27,6 +27,8 @@ button.sec{background:#333}
 #status{padding:0 12px;color:#aaa;font-size:14px}
 #hit{margin:10px;padding:14px;border-radius:10px;background:#222;font-size:20px;min-height:2.5em}
 #hit.ok{background:#0a5;font-weight:700}
+#seen{margin:0 10px 10px;padding:10px 14px;border-radius:10px;background:#1d2a3a;font-size:18px}
+#seen b{color:#ffd54f}
 #log{margin:0 10px;font-size:14px;color:#ccc}
 details{margin:10px}
 textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;border:1px solid #444;border-radius:8px;padding:8px}
@@ -41,7 +43,9 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
 <div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="hoặc gõ tên…" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
 <div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
 <div id="hit">Chưa thấy tên nào</div>
+<div id="seen"></div>
 <div id="log"></div>
+<details id="rawbox"><summary>Xem toàn bộ chữ camera đọc được</summary><pre id="raw" style="white-space:pre-wrap;font-size:13px;color:#ccc"></pre></details>
 <details open>
   <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tên</summary>
   <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tên"></textarea>
@@ -129,6 +133,27 @@ function grab(){
   return cv;
 }
 
+const SURN=new Set('nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly ha luong luu mai nong phung quach vi lo hua ngon dinh dao doan lam trinh cao chu tang la luc lac kieu thach tong giang ton ma trieu au dam khong quan tieu thai van mac nghiem tu chau sam hau lieu kha lang ung ninh vuong be giap'.split(' '));
+const STOP=new Set('va ten full name ngay sinh date que quan thuong tru dia chi xa huyen tinh thon so cmnd cccd nam nu gioi quoc tich place origin residence cong hoa xa hoi'.split(' '));
+function namesIn(text){
+  for(const t of targets)SURN.add(t.key.split(' ')[0]);
+  const out=[],seen=new Set();
+  for(const line of text.split('\n')){
+    const w=line.split(/\s+/).map(x=>x.replace(/[^\p{L}]/gu,'')).filter(Boolean);
+    for(let i=0;i<w.length;i++){
+      if(!SURN.has(norm(w[i])))continue;
+      const nm=[w[i]];
+      for(let j=i+1;j<w.length&&nm.length<4;j++){if(w[j].length>7)break;nm.push(w[j]);}
+      if(nm.length>=3&&!nm.some(x=>STOP.has(norm(x)))){const s=nm.join(' '),k=norm(s);if(!seen.has(k)){seen.add(k);out.push(s);}break;}
+    }
+  }
+  return out;
+}
+function showSeen(text){
+  const ns=namesIn(text);$('raw').textContent=text.trim();
+  $('seen').innerHTML=ns.length?'👀 Camera đọc được tên: '+ns.map(n=>'<b>'+esc(n)+'</b>').join(', '):'👀 Chưa đọc được họ tên nào – đưa camera gần hơn, đủ sáng';
+  return ns;
+}
 async function loop(){
   while(running){
     if(paused){await new Promise(r=>setTimeout(r,200));continue;}
@@ -139,10 +164,11 @@ async function loop(){
     try{text=(await worker.recognize(img)).data.text;}catch(e){statusEl.textContent='Lỗi đọc chữ: '+e.message;}
     if(!running)break;
     if(paused)continue;
+    const ns=showSeen(text);
     const now=Date.now();
     const hits=findHits(text).filter(t=>!lastAlert[t.key]||now-lastAlert[t.key]>4000);
-    if(hits.length){hits.forEach(t=>lastAlert[t.key]=now);okKeys=hits.map(t=>t.key);alertHit(hits);}
-    else if(!findHits(text).length){hitEl.className='';hitEl.textContent='Không có tên trong khung – lướt tiếp';}
+    if(hits.length){hits.forEach(t=>lastAlert[t.key]=now);okKeys=hits.map(t=>t.key);alertHit(hits);if(ns.length)$('fmsg').insertAdjacentHTML('afterbegin','<small>Camera đọc được: '+esc(ns.join(', '))+'</small>');}
+    else if(!findHits(text).length){hitEl.className='';hitEl.textContent=ns.length?'❌ Không có trong danh sách – lướt tiếp':'Chưa thấy tên – lướt tiếp';}
     statusEl.textContent=`Đang quét… mỗi lượt ${((performance.now()-t0)/1000).toFixed(1)}s · đọc được ${norm(text).split(' ').filter(Boolean).length} chữ`;
   }
 }
