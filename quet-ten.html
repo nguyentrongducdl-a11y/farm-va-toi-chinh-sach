@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quét tên hồ sơ</title>
+<meta name="claude:search" content="Công cụ quét giấy tờ bằng camera điện thoại, tự đọc chữ tiếng Việt và báo khi gặp tên nằm trong danh sách cần tìm. Người dùng lướt camera qua hồ sơ, trang rung, kêu bíp và nháy xanh khi khớp tên. Giao diện nền tối với khung camera và ô kết quả.">
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,sans-serif;background:#111;color:#fff}
+#wrap{position:relative;background:#000}
+video{width:100%;display:block;height:55vh;object-fit:cover}
+#box{position:absolute;left:4%;right:4%;top:15%;bottom:15%;border:3px dashed #fff9;border-radius:10px;pointer-events:none}
+#flash{position:fixed;inset:0;background:#0c4;opacity:0;pointer-events:none;transition:opacity .4s}
+#bar{padding:10px;display:flex;gap:8px;flex-wrap:wrap}
+button{font-size:18px;padding:12px 18px;border-radius:10px;border:0;background:#1a7f4b;color:#fff}
+button.sec{background:#333}
+#status{padding:0 12px;color:#aaa;font-size:14px}
+#hit{margin:10px;padding:14px;border-radius:10px;background:#222;font-size:20px;min-height:2.5em}
+#hit.ok{background:#0a5;font-weight:700}
+#log{margin:0 10px;font-size:14px;color:#ccc}
+details{margin:10px}
+textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;border:1px solid #444;border-radius:8px;padding:8px}
+</style>
+</head>
+<body>
+<div id="wrap"><video id="v" playsinline muted autoplay></video><div id="box"></div></div>
+<div id="bar">
+  <button id="start">▶ Bắt đầu quét</button>
+  <button id="stop" class="sec">■ Dừng</button>
+</div>
+<div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
+<div id="hit">Chưa thấy tên nào</div>
+<div id="log"></div>
+<details open>
+  <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tên</summary>
+  <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tên"></textarea>
+</details>
+<div id="flash"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const v=$('v'),statusEl=$('status'),hitEl=$('hit'),logEl=$('log'),flash=$('flash');
+let worker=null,running=false,stream=null,ac=null;
+const lastAlert={},found=new Set();
+
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+
+function lev(a,b){
+  const m=a.length,n=b.length;if(!m)return n;if(!n)return m;
+  let p=Array.from({length:n+1},(_,i)=>i);
+  for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c;}
+  return p[n];
+}
+
+let targets=[];
+function loadList(){
+  const map=new Map();
+  try{const saved=localStorage.getItem('dsTen');if(saved&&!loadList.done)$('list').value=saved;}catch(e){}
+  loadList.done=true;
+  for(const line of $('list').value.split('\n')){
+    const parts=line.split('|').map(s=>s.trim());
+    const name=parts[parts.length-1];if(!name)continue;
+    const key=norm(name);if(!key)continue;
+    if(!map.has(key))map.set(key,{key,flat:key.replace(/ /g,''),n:key.split(' ').length,names:new Set(),rows:[]});
+    const t=map.get(key);t.names.add(name);
+    if(parts.length>=4)t.rows.push(`STT ${parts[0]} – tờ ${parts[1]} thửa ${parts[2]}`);
+  }
+  targets=[...map.values()];
+}
+$('list').addEventListener('input',()=>{try{localStorage.setItem('dsTen',$('list').value)}catch(e){}loadList();});
+try{if(location.hash.length>5){const b=location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');$('list').value=decodeURIComponent(escape(atob(b)));loadList.done=true;try{localStorage.setItem('dsTen',$('list').value)}catch(e){}}}catch(e){}
+loadList();
+
+function findHits(text){
+  const toks=norm(text).split(' ').filter(Boolean);const hits=[];
+  for(const t of targets){
+    const tol=t.flat.length>=13?2:1;let ok=false;
+    for(let n=Math.max(1,t.n-1);n<=t.n+1&&!ok;n++){
+      for(let i=0;i+n<=toks.length;i++){
+        const w=toks.slice(i,i+n).join('');
+        if(Math.abs(w.length-t.flat.length)>tol)continue;
+        if(lev(w,t.flat)<=tol){ok=true;break;}
+      }
+    }
+    if(ok)hits.push(t);
+  }
+  return hits;
+}
+
+function beep(){
+  try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1200;g.gain.value=0.4;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+0.35);}catch(e){}
+}
+function alertHit(hits){
+  try{navigator.vibrate&&navigator.vibrate([300,120,300]);}catch(e){}
+  beep();
+  flash.style.opacity=0.6;setTimeout(()=>flash.style.opacity=0,450);
+  hitEl.className='ok';
+  hitEl.innerHTML='✅ CÓ: '+hits.map(t=>esc([...t.names].join(' / '))+(t.rows.length?'<div style="font-size:14px;font-weight:400">'+esc(t.rows.join('; '))+'</div>':'')).join('<hr>');
+  for(const t of hits)found.add([...t.names].join(' / '));
+  logEl.textContent='Đã tìm thấy trong lần quét này: '+[...found].join(', ');
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+function grab(){
+  const W=v.videoWidth,H=v.videoHeight;if(!W)return null;
+  // vùng giữa khung (khớp ô viền nét đứt)
+  const sx=W*0.04,sw=W*0.92,sy=H*0.15,sh=H*0.70;
+  const scale=Math.min(1,1400/sw);
+  cv.width=sw*scale;cv.height=sh*scale;
+  cx.filter='grayscale(1) contrast(1.4)';
+  cx.drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);
+  return cv;
+}
+
+async function loop(){
+  while(running){
+    const img=grab();
+    if(!img){await new Promise(r=>setTimeout(r,300));continue;}
+    const t0=performance.now();
+    let text='';
+    try{text=(await worker.recognize(img)).data.text;}catch(e){statusEl.textContent='Lỗi đọc chữ: '+e.message;}
+    if(!running)break;
+    const now=Date.now();
+    const hits=findHits(text).filter(t=>!lastAlert[t.key]||now-lastAlert[t.key]>4000);
+    if(hits.length){hits.forEach(t=>lastAlert[t.key]=now);alertHit(hits);}
+    else if(!findHits(text).length){hitEl.className='';hitEl.textContent='Không có tên trong khung – lướt tiếp';}
+    statusEl.textContent=`Đang quét… mỗi lượt ${((performance.now()-t0)/1000).toFixed(1)}s · đọc được ${norm(text).split(' ').filter(Boolean).length} chữ`;
+  }
+}
+
+$('start').onclick=async()=>{
+  if(running)return;
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch(e){}
+  try{
+    statusEl.textContent='Đang mở camera…';
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    v.srcObject=stream;await v.play();
+  }catch(e){statusEl.textContent='Không mở được camera: '+e.message+'. Hãy mở trang này bằng Safari/Chrome (link https) và cho phép camera.';return;}
+  if(!worker){
+    statusEl.textContent='Đang tải bộ đọc chữ tiếng Việt (lần đầu hơi lâu)…';
+    try{worker=await Tesseract.createWorker('vie',1,{logger:m=>{if(m.status&&m.progress<1)statusEl.textContent=`Đang tải: ${m.status} ${Math.round(m.progress*100)}%`;}});}
+    catch(e){statusEl.textContent='Không tải được bộ đọc chữ: '+e.message;return;}
+  }
+  running=true;loop();
+};
+$('stop').onclick=()=>{
+  running=false;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  statusEl.textContent='Đã dừng.';
+};
+}
+</script>
+</body>
+</html>
