@@ -12,7 +12,11 @@ body{margin:0;font:16px/1.4 system-ui,-apple-system,sans-serif;background:#111;c
 #wrap{position:relative;background:#000}
 video{width:100%;display:block;height:55vh;object-fit:cover}
 #box{position:absolute;left:4%;right:4%;top:15%;bottom:15%;border:3px dashed #fff9;border-radius:10px;pointer-events:none}
-#flash{position:fixed;inset:0;background:#0c4;opacity:0;pointer-events:none;transition:opacity .4s}
+#flash{position:fixed;inset:0;background:#0b5;display:none;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding:20px;text-align:center;z-index:9}
+#flash.on{display:flex}
+#fmsg{font-size:26px;font-weight:700}
+#fmsg small{display:block;font-size:16px;font-weight:400;margin-top:6px}
+#ok{font-size:28px;padding:18px 60px;background:#fff;color:#085;font-weight:700;border-radius:14px}
 #bar{padding:10px;display:flex;gap:8px;flex-wrap:wrap}
 button{font-size:18px;padding:12px 18px;border-radius:10px;border:0;background:#1a7f4b;color:#fff}
 button.sec{background:#333}
@@ -37,13 +41,14 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
   <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tên</summary>
   <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tên"></textarea>
 </details>
-<div id="flash"></div>
+<div id="flash"><div>✅ CÓ TÊN TRONG DANH SÁCH</div><div id="fmsg"></div><button id="ok">OK</button><div style="font-size:14px">Đã tạm dừng quét – bấm OK để quét tiếp</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
 const v=$('v'),statusEl=$('status'),hitEl=$('hit'),logEl=$('log'),flash=$('flash');
+let paused=false,okKeys=[];
 let worker=null,running=false,stream=null,ac=null;
 const lastAlert={},found=new Set();
 
@@ -97,7 +102,8 @@ function beep(){
 function alertHit(hits){
   try{navigator.vibrate&&navigator.vibrate([300,120,300]);}catch(e){}
   beep();
-  flash.style.opacity=0.6;setTimeout(()=>flash.style.opacity=0,450);
+  $('fmsg').innerHTML=hits.map(t=>esc([...t.names].join(' / '))+(t.rows.length?'<small>'+esc(t.rows.join('; '))+'</small>':'')).join('<hr>');
+  paused=true;flash.classList.add('on');
   hitEl.className='ok';
   hitEl.innerHTML='✅ CÓ: '+hits.map(t=>esc([...t.names].join(' / '))+(t.rows.length?'<div style="font-size:14px;font-weight:400">'+esc(t.rows.join('; '))+'</div>':'')).join('<hr>');
   for(const t of hits)found.add([...t.names].join(' / '));
@@ -119,15 +125,17 @@ function grab(){
 
 async function loop(){
   while(running){
+    if(paused){await new Promise(r=>setTimeout(r,200));continue;}
     const img=grab();
     if(!img){await new Promise(r=>setTimeout(r,300));continue;}
     const t0=performance.now();
     let text='';
     try{text=(await worker.recognize(img)).data.text;}catch(e){statusEl.textContent='Lỗi đọc chữ: '+e.message;}
     if(!running)break;
+    if(paused)continue;
     const now=Date.now();
     const hits=findHits(text).filter(t=>!lastAlert[t.key]||now-lastAlert[t.key]>4000);
-    if(hits.length){hits.forEach(t=>lastAlert[t.key]=now);alertHit(hits);}
+    if(hits.length){hits.forEach(t=>lastAlert[t.key]=now);okKeys=hits.map(t=>t.key);alertHit(hits);}
     else if(!findHits(text).length){hitEl.className='';hitEl.textContent='Không có tên trong khung – lướt tiếp';}
     statusEl.textContent=`Đang quét… mỗi lượt ${((performance.now()-t0)/1000).toFixed(1)}s · đọc được ${norm(text).split(' ').filter(Boolean).length} chữ`;
   }
@@ -147,6 +155,11 @@ $('start').onclick=async()=>{
     catch(e){statusEl.textContent='Không tải được bộ đọc chữ: '+e.message;return;}
   }
   running=true;loop();
+};
+$('ok').onclick=()=>{
+  flash.classList.remove('on');paused=false;
+  const now=Date.now();okKeys.forEach(k=>lastAlert[k]=now);
+  hitEl.className='';hitEl.textContent='Đang quét tiếp…';
 };
 $('stop').onclick=()=>{
   running=false;
