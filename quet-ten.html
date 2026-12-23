@@ -22,8 +22,13 @@ button{font-size:18px;padding:12px 18px;border-radius:10px;border:0;background:#
 button.sec{background:#333}
 #vbar{padding:0 10px 10px;display:flex;gap:8px;flex-wrap:wrap}
 #vbar input{flex:1 1 140px;font-size:16px;padding:12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff}
-#nbar{padding:0 10px 10px;display:flex;gap:8px;flex-wrap:wrap}
-#nbar input{flex:1 1 120px;font-size:16px;padding:12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff}
+#nbar{padding:0 10px 10px;display:grid;gap:8px}
+#nbar .grp{display:flex;gap:8px;align-items:center}
+#nbar .grp span{flex:0 0 62px;font-size:14px;font-weight:700;color:#7dd3a8}
+#nbar .old span{color:#fbbf24}
+#nbar .old input{border-color:#8a6d1f}
+#nbar button{flex:1}
+#nbar input{flex:1 1 0;width:0;font-size:16px;padding:12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff}
 #res{margin:0 10px 10px;border-radius:10px;padding:0 14px}
 #res:empty{display:none}
 #res.ok{background:#0a5;padding:12px 14px}
@@ -55,7 +60,11 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
   <button id="stop" class="sec">■ Dừng</button>
 </div>
 <div id="vbar"><button id="mic">🎤 Tìm bằng giọng nói</button><input id="q" type="search" placeholder="tên, hoặc 101 518, hoặc nhiều tờ: 101,112" autocomplete="off"><button id="qbtn" class="sec">Tìm</button></div>
-<div id="nbar"><input id="qto" inputmode="decimal" autocomplete="off" placeholder="Tờ: 101 hoặc 101,112"><input id="qthua" inputmode="decimal" autocomplete="off" placeholder="Thửa: 518 hoặc 518,527"><button id="nbtn" class="sec">Tìm tờ/thửa</button></div>
+<div id="nbar">
+  <div class="grp"><span>Số MỚI</span><input id="qto" inputmode="decimal" autocomplete="off" placeholder="Tờ mới"><input id="qthua" inputmode="decimal" autocomplete="off" placeholder="Thửa mới"></div>
+  <div class="grp old"><span>Số CŨ</span><input id="qtoc" inputmode="decimal" autocomplete="off" placeholder="Tờ cũ"><input id="qthuac" inputmode="decimal" autocomplete="off" placeholder="Thửa cũ"></div>
+  <div class="grp"><button id="nbtn" class="sec">Tìm tờ/thửa</button><button id="nclr" class="sec">Xoá ô</button></div>
+</div>
 <div id="res"></div>
 <div id="status">Bấm “Bắt đầu quét”, cho phép camera. Lần đầu tải bộ đọc chữ tiếng Việt mất khoảng 10–30 giây.</div>
 <div id="hit">Chưa thấy tên nào</div>
@@ -282,14 +291,17 @@ function showNum(nsr,said){
   else showInline(false,'❌ Không có '+nsr.label,[],said);
 }
 function searchToThua(){
-  const T=nums($('qto').value),H=nums($('qthua').value);
-  if(!T.length&&!H.length){statusEl.textContent='Nhập số tờ hoặc số thửa (nhiều số cách nhau bằng dấu phẩy, chấm hoặc gạch ngang).';return;}
-  const label=((T.length?'tờ '+T.join(', ')+' ':'')+(H.length?'thửa '+H.join(', '):'')).trim();
+  const F={to:nums($('qto').value),thua:nums($('qthua').value),toc:nums($('qtoc').value),thuac:nums($('qthuac').value)};
+  const ks=Object.keys(F).filter(k=>F[k].length);
+  if(!ks.length){statusEl.textContent='Nhập ít nhất 1 ô (nhiều số cách nhau bằng dấu phẩy, chấm hoặc gạch ngang).';return;}
+  const nm={to:'tờ mới',thua:'thửa mới',toc:'tờ cũ',thuac:'thửa cũ'};
+  const label=ks.map(k=>nm[k]+' '+F[k].join(', ')).join(' + ');
   document.activeElement&&document.activeElement.blur();
-  showNum({hits:rowHitsMulti(T,H),label},label);
+  showNum({hits:ROWS.filter(r=>ks.every(k=>F[k].includes(r[k]))),label},label);
 }
 $('nbtn').onclick=searchToThua;
-for(const id of ['qto','qthua'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchToThua();}});
+$('nclr').onclick=()=>{for(const id of ['qto','qthua','qtoc','qthuac'])$(id).value='';$('res').className='';$('res').innerHTML='';$('qto').focus();};
+for(const id of ['qto','qthua','qtoc','qthuac'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchToThua();}});
 // Gõ tay: so ĐÚNG từng chữ (có dấu thì so có dấu, gõ không dấu thì so không dấu)
 const low=s=>s.normalize('NFC').toLowerCase().replace(/[^\p{L}\d\s]/gu,' ').trim().split(/\s+/).filter(Boolean);
 const hasMark=w=>norm(w)!==w.normalize('NFC').toLowerCase();
