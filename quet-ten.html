@@ -32,6 +32,10 @@ button.sec{background:#333}
 #res small{display:block;opacity:.85;margin-bottom:6px}
 #res .ri{border-top:1px solid #fff4;padding:6px 0;font-size:16px}
 #res .ri div{font-size:14px;opacity:.9}
+#filebar{padding:0 10px 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#flab{background:#7c3aed;color:#fff;font-size:17px;padding:12px 16px;border-radius:10px;cursor:pointer}
+#xsheet{font-size:16px;padding:10px;border-radius:10px;background:#1b1b1b;color:#fff;border:1px solid #444}
+#xinfo{color:#aaa;font-size:14px}
 #mic{background:#2563eb}#mic.rec{background:#c62828}
 #flash.no{background:#c62828}
 #status{padding:0 12px;color:#aaa;font-size:14px}
@@ -58,8 +62,9 @@ textarea{width:100%;height:220px;font-size:14px;background:#1b1b1b;color:#eee;bo
 <div id="seen"></div>
 <div id="log"></div>
 <details id="rawbox"><summary>Xem toàn bộ chữ camera đọc được</summary><pre id="raw" style="white-space:pre-wrap;font-size:13px;color:#ccc"></pre></details>
-<details open>
-  <summary>Danh sách tên cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tờ cũ | Thửa cũ | Tên (cột cũ có thể bỏ)</summary>
+<div id="filebar"><label id="flab">📂 Nạp danh sách từ file Excel<input id="xfile" type="file" accept=".xlsx,.xls,.csv,.txt" hidden></label><select id="xsheet" hidden></select><span id="xinfo"></span></div>
+<details>
+  <summary>Danh sách cần tìm (sửa được) – mỗi dòng: STT | Tờ | Thửa | Tờ cũ | Thửa cũ | Thôn | Vị trí HS | Tên</summary>
   <textarea id="list" placeholder="Dán danh sách vào đây, mỗi dòng: STT|Tờ|Thửa|Tờ cũ|Thửa cũ|Tên"></textarea>
 </details>
 <div id="flash"><div id="ftitle">✅ CÓ TÊN TRONG DANH SÁCH</div><div id="fmsg"></div><button id="ok">OK</button><div id="fnote" style="font-size:14px">Đã tạm dừng quét – bấm OK để quét tiếp</div></div>
@@ -84,7 +89,7 @@ function lev(a,b){
 
 let targets=[],ROWS=[];
 const num=x=>{const m=String(x||'').match(/\d+/);return m?String(+m[0]):'';};
-const rowDesc=r=>`STT ${r.stt} – tờ ${r.to} thửa ${r.thua}`+(r.toc?` (cũ: tờ ${r.toc} thửa ${r.thuac})`:'');
+const rowDesc=r=>`STT ${r.stt} – tờ ${r.to} thửa ${r.thua}`+(r.toc?` (cũ: tờ ${r.toc} thửa ${r.thuac})`:'')+(r.thon?` – ${r.thon}`:'')+(r.vt!==undefined?(r.vt?` – 📍 HS ở: ${r.vt}`:' – chưa có vị trí HS'):'');
 function loadList(){
   const map=new Map();ROWS=[];
   try{const saved=localStorage.getItem('dsTen');if(saved&&!loadList.done)$('list').value=saved;}catch(e){}
@@ -95,7 +100,7 @@ function loadList(){
     const key=norm(name);if(!key)continue;
     if(!map.has(key))map.set(key,{key,flat:key.replace(/ /g,''),n:key.split(' ').length,names:new Set(),rows:[]});
     const t=map.get(key);t.names.add(name);
-    if(parts.length>=4){const r={stt:parts[0],to:num(parts[1]),thua:num(parts[2]),toc:parts.length>=6?num(parts[3]):'',thuac:parts.length>=6?num(parts[4]):'',name};ROWS.push(r);t.rows.push(rowDesc(r));}
+    if(parts.length>=4){const r={stt:parts[0],to:num(parts[1]),thua:num(parts[2]),toc:parts.length>=6?num(parts[3]):'',thuac:parts.length>=6?num(parts[4]):'',name};if(parts.length>=8){r.thon=parts[5];r.vt=parts[6];}ROWS.push(r);t.rows.push(rowDesc(r));}
   }
   targets=[...map.values()];
 }
@@ -106,7 +111,7 @@ loadList();
 function findHits(text){
   const toks=norm(text).split(' ').filter(Boolean);const hits=[];
   for(const t of targets){
-    const tol=t.flat.length>=13?2:1;let ok=false;
+    const tol=t.flat.length>=13?2:t.flat.length>=8?1:0;let ok=false;
     for(let n=Math.max(1,t.n-1);n<=t.n+1&&!ok;n++){
       for(let i=0;i+n<=toks.length;i++){
         const w=toks.slice(i,i+n).join('');
@@ -302,6 +307,51 @@ function exactSearch(said){
   if(sc.length)showInline(true,'⚠️ Có người trùng họ / tên ('+sc.length+')',sc.map(o=>o.t),said);
   else showInline(false,'❌ Không có trong danh sách',[],said);
 }
+// ---- Nạp danh sách từ file Excel/CSV ----
+let XWB=null;
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
+const clean=v=>{const s=String(v??'').trim();return /^#N\/A$|^#REF!?$|^null$/i.test(s)?'':s.replace(/\|/g,'/');};
+function sheetToLines(ws){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});
+  let hi=rows.findIndex(r=>r.some(c=>/chu\s*su\s*dung|ho\s*ten|^ten$/.test(norm(String(c)))));
+  if(hi<0)return null;
+  const H=rows[hi].map(c=>norm(String(c)));
+  const f=(...re)=>H.findIndex(x=>re.some(r=>r.test(x)));
+  const iTen=f(/chu su dung/,/ho ten/,/^ten$/),iStt=f(/^stt$/),
+        iToc=f(/^to cu$/),iThc=f(/^thua cu$/),iTo=f(/^to$/,/^to moi$/,/^so to$/),iTh=f(/^thua$/,/^thua moi$/,/^so thua$/),
+        iThon=f(/^thon/),iV1=f(/vi tri thon/),iV2=f(/vi tri cong/);
+  const out=[];
+  rows.slice(hi+1).forEach((r,k)=>{
+    const ten=clean(r[iTen]);if(!ten)return;
+    const g=i=>i>=0?clean(r[i]):'';
+    const vt=[g(iV1),g(iV2)].filter(Boolean).join(' ');
+    out.push([g(iStt)||String(k+1),g(iTo),g(iTh),g(iToc),g(iThc),g(iThon),vt,ten].join('|'));
+  });
+  return out;
+}
+function useSheet(name){
+  const lines=sheetToLines(XWB.Sheets[name]);
+  if(!lines||!lines.length){$('xinfo').textContent='Sheet "'+name+'" không có cột Chủ sử dụng / Họ tên.';return;}
+  $('list').value=lines.join('\n');try{localStorage.setItem('dsTen',$('list').value)}catch(e){}
+  loadList();$('xinfo').textContent='✅ Đã nạp '+lines.length+' dòng từ sheet "'+name+'"';
+  $('res').className='';$('res').innerHTML='';
+}
+$('xfile').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  $('xinfo').textContent='Đang đọc file…';
+  try{
+    if(/\.(txt)$/i.test(file.name)){$('list').value=(await file.text()).trim();try{localStorage.setItem('dsTen',$('list').value)}catch(e){}loadList();$('xinfo').textContent='✅ Đã nạp '+ROWS.length+' dòng';return;}
+    if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    XWB=XLSX.read(await file.arrayBuffer(),{type:'array'});
+    const names=XWB.SheetNames;
+    const sizes=names.map(n=>{const r=XWB.Sheets[n]['!ref'];return r?XLSX.utils.decode_range(r).e.r:0;});
+    const best=names[sizes.indexOf(Math.max(...sizes))];
+    const sel=$('xsheet');sel.innerHTML=names.map((n,i)=>'<option'+(n===best?' selected':'')+'>'+esc(n)+'</option>').join('');
+    sel.hidden=names.length<2;sel.onchange=()=>useSheet(sel.value);
+    useSheet(best);
+  }catch(err){$('xinfo').textContent='Không đọc được file: '+err.message;}
+  e.target.value='';
+};
 $('qbtn').onclick=()=>exactSearch($('q').value);
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('q').blur();exactSearch($('q').value);}});
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
